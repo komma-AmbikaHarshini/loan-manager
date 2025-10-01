@@ -1,0 +1,25 @@
+import React, { useState } from 'react'
+
+function Login({ onLogin }) {
+  const [role, setRole] = useState('agent')
+  const [name, setName] = useState('')
+
+  const handleLogin = () => {
+    onLogin({ name, role })
+  }
+
+  return (
+    <div style={{ display:'flex',flexDirection:'column',alignItems:'center',marginTop:'50px' }}>
+      <h2>Loan Manager Login</h2>
+      <input placeholder="Your name" value={name} onChange={e=>setName(e.target.value)} />
+      <select value={role} onChange={e=>setRole(e.target.value)}>
+        <option value="agent">Agent</option>
+        <option value="manager">Manager</option>
+        <option value="admin">Admin</option>
+      </select>
+      <button onClick={handleLogin}>Login</button>
+    </div>
+  )
+}
+
+export default Login

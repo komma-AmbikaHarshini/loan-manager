@@ -1,0 +1,17 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+# install build deps
+COPY package*.json ./
+RUN npm ci --production
+
+# copy source
+COPY . .
+
+# ensure uploads dir exists
+RUN mkdir -p src/uploads
+
+# expose port and default command
+EXPOSE 4000
+CMD ["node", "src/index.js"]

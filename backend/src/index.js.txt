@@ -1,0 +1,168 @@
+// src/index.js
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const db = require('./db');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+// ensure uploads directory exists
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+// storage config: keep files on disk (for prototype)
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+  filename: (req, file, cb) => {
+    // use timestamp + original name to reduce collisions
+    const safe = Date.now() + '-' + file.originalname.replace(/\s+/g, '_');
+    cb(null, safe);
+  }
+});
+const upload = multer({ storage });
+
+/**
+ * SETTINGS (simple)
+ * You can make this dynamic by storing settings in DB table later.
+ */
+const DEFAULT_REQUIRED_BANK_MONTHS = Number(process.env.REQUIRED_BANK_MONTHS || 12);
+
+// serve uploaded files
+app.use('/uploads', express.static(UPLOAD_DIR));
+
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+// settings endpoint (read-only)
+app.get('/api/settings', (req, res) => {
+  res.json({ requiredBankMonths: DEFAULT_REQUIRED_BANK_MONTHS });
+});
+
+// ---- Customers CRUD ----
+
+// list + simple text filter
+app.get('/api/customers', async (req, res) => {
+  try {
+    const q = req.query.q;
+    let query = db('customers').orderBy('id', 'desc');
+    if (q) {
+      const like = `%${q}%`;
+      query = query.where(function() {
+        this.where('name', 'ilike', like)
+            .orWhere('pan', 'ilike', like)
+            .orWhere('bank', 'ilike', like);
+      });
+    }
+    const rows = await query;
+    res.json(rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to fetch customers' });
+  }
+});
+
+// create (multipart)
+app.post('/api/customers', upload.any(), async (req, res) => {
+  try {
+    const body = req.body;
+    const docs = {};
+    (req.files || []).forEach(f => {
+      docs[f.fieldname] = { url: '/uploads/' + path.basename(f.path), originalName: f.originalname, size: f.size };
+    });
+
+    const monthsUploaded = Number(body.bankStatementMonthsUploaded || 0);
+    if (monthsUploaded < DEFAULT_REQUIRED_BANK_MONTHS) {
+      // Allow creation but mark warning — front should prevent unless admin override
+      // Here we will return 400 by default to enforce; change if you want soft enforcement
+      return res.status(400).json({ error: `Bank statement must cover at least ${DEFAULT_REQUIRED_BANK_MONTHS} months` });
+    }
+
+    const payload = {
+      name: body.name,
+      loan_type: body.loanType,
+      amount: body.amount ? Number(body.amount) : null,
+      secured: (body.secured === 'true' || body.secured === true) ? true : false,
+      proof_type: body.proofType,
+      property_details: body.propertyDetails,
+      bank: body.bank,
+      referred_by: body.referredBy,
+      pan: body.pan,
+      aadhar: body.aadhar,
+      bank_status: body.bankStatus || 'Pending',
+      bank_statement_months_uploaded: monthsUploaded,
+      documents: JSON.stringify(docs)
+    };
+
+    const inserted = await db('customers').insert(payload).returning('*');
+    res.json(inserted[0] || inserted);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to create customer' });
+  }
+});
+
+// update (multipart)
+app.put('/api/customers/:id', upload.any(), async (req, res) => {
+  try {
+    const id = req.params.id;
+    const body = req.body;
+    const docs = {};
+    (req.files || []).forEach(f => {
+      docs[f.fieldname] = { url: '/uploads/' + path.basename(f.path), originalName: f.originalname, size: f.size };
+    });
+
+    const monthsUploaded = Number(body.bankStatementMonthsUploaded || 0);
+    // server-side enforcement optional: comment the next block to allow admin override
+    if (monthsUploaded < DEFAULT_REQUIRED_BANK_MONTHS) {
+      return res.status(400).json({ error: `Bank statement must cover at least ${DEFAULT_REQUIRED_BANK_MONTHS} months` });
+    }
+
+    const payload = {
+      name: body.name,
+      loan_type: body.loanType,
+      amount: body.amount ? Number(body.amount) : null,
+      secured: (body.secured === 'true' || body.secured === true) ? true : false,
+      proof_type: body.proofType,
+      property_details: body.propertyDetails,
+      bank: body.bank,
+      referred_by: body.referredBy,
+      pan: body.pan,
+      aadhar: body.aadhar,
+      bank_status: body.bankStatus || 'Pending',
+      bank_statement_months_uploaded: monthsUploaded
+    };
+
+    // merge documents if any uploaded
+    if (Object.keys(docs).length) {
+      const existing = await db('customers').where({ id }).first();
+      let existingDocs = {};
+      try { existingDocs = existing && existing.documents ? JSON.parse(existing.documents) : {}; } catch(e){ existingDocs = {}; }
+      payload.documents = JSON.stringify({ ...existingDocs, ...docs });
+    }
+
+    await db('customers').where({ id }).update(payload);
+    const updated = await db('customers').where({ id }).first();
+    res.json(updated);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to update customer' });
+  }
+});
+
+app.delete('/api/customers/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    await db('customers').where({ id }).del();
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Failed to delete customer' });
+  }
+});
+
+const port = process.env.PORT || 4000;
+app.listen(port, () => console.log(`Server listening on ${port}`));

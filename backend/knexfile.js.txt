@@ -1,0 +1,9 @@
+// knexfile.js
+module.exports = {
+  development: {
+    client: 'pg',
+    connection: process.env.DATABASE_URL || 'postgres://postgres:postgres@db:5432/loanmanager',
+    migrations: { directory: './migrations' },
+    pool: { min: 0, max: 7 }
+  }
+};

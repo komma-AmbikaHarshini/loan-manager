@@ -1,0 +1,41 @@
+import React, { useState } from 'react'
+
+function CustomerForm({ onClose }) {
+  const [form, setForm] = useState({ name:'', loanType:'', amount:'', secured:false })
+  const [file, setFile] = useState(null)
+
+  async function handleSubmit() {
+    const fd = new FormData()
+    Object.entries(form).forEach(([k,v]) => fd.append(k,v))
+    if (file) fd.append('bankStatement', file)
+
+    const res = await fetch('http://localhost:4000/api/customers', {
+      method:'POST',
+      body:fd
+    })
+    if(res.ok) {
+      alert('Customer added!')
+      onClose()
+    } else {
+      const err = await res.json()
+      alert('Error: '+err.error)
+    }
+  }
+
+  return (
+    <div style={{ border:'1px solid #ccc', padding:'10px', margin:'10px' }}>
+      <h3>Add Customer</h3>
+      <input placeholder="Name" value={form.name} onChange={e=>setForm({...form,name:e.target.value})} />
+      <input placeholder="Loan Type" value={form.loanType} onChange={e=>setForm({...form,loanType:e.target.value})} />
+      <input placeholder="Amount" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} />
+      <label>
+        Secured? <input type="checkbox" checked={form.secured} onChange={e=>setForm({...form,secured:e.target.checked})} />
+      </label>
+      <input type="file" onChange={e=>setFile(e.target.files[0])} />
+      <button onClick={handleSubmit}>Save</button>
+      <button onClick={onClose}>Cancel</button>
+    </div>
+  )
+}
+
+export default CustomerForm

@@ -1,0 +1,29 @@
+import React, { useState, useEffect } from 'react'
+import CustomerForm from './CustomerForm'
+
+function Dashboard({ user, onLogout }) {
+  const [customers, setCustomers] = useState([])
+  const [showForm, setShowForm] = useState(false)
+
+  async function loadCustomers() {
+    const res = await fetch('http://localhost:4000/api/customers')
+    const data = await res.json()
+    setCustomers(data)
+  }
+
+  useEffect(() => { loadCustomers() }, [])
+
+  return (
+    <div style={{ padding:'20px' }}>
+      <h2>Welcome {user.name} ({user.role})</h2>
+      <button onClick={onLogout}>Logout</button>
+      <button onClick={() => setShowForm(true)}>+ Add Customer</button>
+      {showForm && <CustomerForm onClose={() => {setShowForm(false); loadCustomers();}} />}
+      <ul>
+        {customers.map(c => <li key={c.id}>{c.name} - {c.loan_type}</li>)}
+      </ul>
+    </div>
+  )
+}
+
+export default Dashboard
